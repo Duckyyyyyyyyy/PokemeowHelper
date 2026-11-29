@@ -3,10 +3,11 @@ import { mergeBag, readBag } from './bagReader';
 import { readWild } from './wildReader';
 import { carryTeamHp } from '../shared/wildTeam';
 import { lobbySig, mergeBossLobby, readBossLobby } from './bossLobbyReader';
+import { catchlistSig, readCatchlist } from './catchlistReader';
 
 /**
  * MeowRPGAdvisor content script (pokemeowrpg.com). READ-ONLY by design (game rule: "Play yourself"):
- * it watches the page, reads the battle screen, the Bag page the Explore encounter card or the World Boss page when one is open, and stores a
+ * it watches the page, reads the battle screen, the Bag page, the Explore encounter card, the Catchlist page or the World Boss page when one is open, and stores a
  * snapshot for the side panel. It never clicks, types, changes the page, or calls the game's API.
  */
 const KEY = 'mdBattle';
@@ -14,6 +15,7 @@ const LAST_KEY = 'mdLastBattle';
 const BAG_KEY = 'mdBag';
 const WILD_KEY = 'mdWild';
 const LOBBY_KEY = 'mdBossLobby';
+const CATCHLIST_KEY = 'mdCatchlist';
 // Starts as 'none' so a game tab without a battle never wipes a battle another tab is showing.
 let last = 'none';
 let lastBag = '';
@@ -24,6 +26,8 @@ let lastWildSnap: ReturnType<typeof readWild> = null;
 let timer: number | undefined;
 // The World Boss page: only published while it is open, never cleared (its moves are needed in the battle).
 let lastLobby = 'none';
+// The Catchlist page: only published while it is open, never cleared (the Explore card needs its required balls).
+let lastCatchlist = 'none';
 
 function publishBag() {
   const read = readBag(document);
@@ -60,12 +64,22 @@ function publishLobby() {
     .catch(() => observer.disconnect());
 }
 
+/** The Weekly Catchlist page: each target's required ball (read-only). */
+function publishCatchlist() {
+  const read = readCatchlist(document);
+  const sig = catchlistSig(read);
+  if (!read || sig === lastCatchlist) return;
+  lastCatchlist = sig;
+  chrome.storage.local.set({ [CATCHLIST_KEY]: read }).catch(() => observer.disconnect());
+}
+
 function publish() {
   timer = undefined;
   try {
     publishBag();
     publishWild();
     publishLobby();
+    publishCatchlist();
   } catch {
     observer.disconnect();
     return;

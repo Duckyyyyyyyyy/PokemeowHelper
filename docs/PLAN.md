@@ -1,6 +1,6 @@
 # MeowRPGAdvisor: Plan
 
-Current version: **0.17.1** · Details and history: `docs/archive/PLAN-v1.md` (Vietnamese; grep, don't read whole)
+Current version: **0.18.0** · Details and history: `docs/archive/PLAN-v1.md` (Vietnamese; grep, don't read whole)
 Legend: ✅ done · 🔶 code done, not checked in a real battle · ⏳ ongoing · ⬜ planned
 
 ## ⏳ Ongoing
@@ -42,6 +42,7 @@ Claude reads the page through Claude in Chrome and the user plays. Tick an item 
 - [ ] Doubles build in a live battle: status badges, the Switch/Bag command tabs, and the screen while you pick a replacement after one of yours faints (fainted badge on one card: guessed from the singles save). The real save `tate-liza-doubles-turn4.html` (2026-11-22) confirms actives, stat tags, moves, and fainting and switch-in as log lines
 - [ ] Support-move scoring (4a) and lookahead (4d) guesses: sleep turns, crit 1/24, flinch, confusion
 - [ ] Wild battle screen: a status condition (`.encounter-condition`) and the Catchlist marker. Confirmed live 2026-11-22 (`tests/fixtures/explore/wild-battle-palpitoad.html`): name, level, HP numbers, lead, moves and PP, `data-view="menu"` in battle
+- [ ] Weekly Catchlist required ball (released in 0.18.0): the Encounter view advises only the required ball when the card shows the 🎯 marker. Ball from the marker's dialog (read while open, kept for the encounter) or the Catchlist page (`catchlistReader.ts`, `mdCatchlist`; fixture `catchlist-week.reconstructed.html` rebuilt from live cells, Entei's ball and the Doduo row made up). Confirmed live 2026-11-29 (Roselia): the marker button on the intro card, its dialog ("Catch it with a Premier Ball", "Resets Monday at 00:00 UTC", `catchlist-target-dialog.live.html`)., and the marker still on the card in the battle view (`data-view="menu"`). Not seen: the card's spelling of Nidoran♂/♀ (if it is "Nidoran" plus a gender icon it still resolves to Nidoran♀), the panel itself on a live card
 - [ ] In-battle Items panel markup (`battle-items-panel.reconstructed.html`)
 - [ ] Hunt & Grind reachable maps (guess): map ids from the encounter card title, the Tips gate table (`GATE_TIP` in hunt.ts) and the region-order guess; Surf, rods and the Safari Ticket known only from ticked Tips or the Bag page (the Bag reader skips the key pocket, so they usually show "needs …?")
 - [ ] Hunt list on a live wild encounter: CATCH with "On your hunt list for <NPC>" and the Explore "hunt:" marker
@@ -88,3 +89,4 @@ Claude reads the page through Claude in Chrome and the user plays. Tick an item 
 | 0.16.1 | Fix for the "No tab with id" error in side panel mode when a tab closes at once |
 | 0.17.0 | Train tab: EV role per Pokémon for the team and the box (board, Build card with speed, hits taken, Lean and goal scoring, Farm sessions with a shopping list), Speed order in Prep → Team, Battle Debrief, Best session now in Wild → Maps |
 | 0.17.1 | "All maps unlocked" switch (Wild → Best session now, Prep → Hunt): no map is treated as locked |
+| 0.18.0 | Weekly Catchlist: a Pokémon with the 🎯 tag gets only its required ball in Wild → Encounter (from the tag's popup or the Catchlist page, Monday 00:00 UTC reset); Nidoran♂ no longer read as Nidoran♀ |

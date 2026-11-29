@@ -40,6 +40,8 @@ export interface WildSnapshot {
    * "A wild X appeared!". Undefined when the announcement is not on the card.
    */
   catchlist?: boolean;
+  /** Required Catchlist ball, from the marker's dialog while it is open (the card itself does not show it). */
+  catchlistBall?: string;
   /** "[in box: N]" – currently owned, including team and reserved. */
   inBox?: number;
   hp?: number;

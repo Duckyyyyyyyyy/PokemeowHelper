@@ -6,10 +6,11 @@ import { NoData } from './shared';
 import { box, dataset, selectedNpc, selectedVariant } from '../store';
 import { battle } from '../battleStore';
 import { loadSampleWild, wild } from '../wildStore';
+import { catchlist, loadSampleCatchlist } from '../catchlistStore';
 import type { WildSnapshot } from '../../shared/wild';
 import { ownedItems, bag } from '../bagStore';
 import {
-  fightOrCatch, filterEncounters, isFishing, mapForCard, speciesByCardName, METHOD_LABEL, ownedSpecies, RARITY_LABEL, wantedSpecies, whereToFind, wildHeldItems,
+  catchlistBall, catchlistWeekStart, fightOrCatch, filterEncounters, isFishing, mapForCard, speciesByCardName, METHOD_LABEL, ownedSpecies, RARITY_LABEL, wantedSpecies, whereToFind, wildHeldItems,
   type EncounterRow,
 } from '../../engine/explore';
 import { ballItems, BALL_RULES, isUltraBeast, NOT_AWARDED, rankBalls, type BallAdvice, type BallOption } from '../../engine/catching';
@@ -46,6 +47,8 @@ interface Target {
   inBox?: number;
   registered?: boolean;
   catchlist?: boolean;
+  /** Required ball from the Catchlist marker's dialog (kept for the encounter once read). */
+  catchlistBall?: string;
   myLevel?: number;
   /** Quick-catch ball counts shown on the card, by item id. */
   cardBalls?: [string, number][];
@@ -82,7 +85,9 @@ export function targetFromWild(ds: Dataset, snap: WildSnapshot, prev: Target | n
     hpPct,
     inBox: snap.inBox,
     registered: snap.registered,
-    catchlist: snap.catchlist,
+    // The marker stays in the battle view (live 2026-11-29); keep it anyway once seen for the same encounter.
+    catchlist: same && base.catchlist ? true : snap.catchlist,
+    catchlistBall: snap.catchlistBall ?? (same ? base.catchlistBall : undefined),
     myLevel: snap.lead?.level,
     cardBalls,
     liveKey: key,
@@ -293,6 +298,7 @@ function Encounter({ ds }: { ds: Dataset }) {
             <button class="btn" style={{ flex: '0 0 auto' }} onClick={() => pickSpecies(pickName)}>Set</button>
           </div>
           {import.meta.env.DEV && !wild.value && <button class="btn" style={{ width: '100%' }} onClick={loadSampleWild}>Load sample wild encounter (dev)</button>}
+          {import.meta.env.DEV && !wild.value && <button class="btn" style={{ width: '100%' }} onClick={loadSampleCatchlist}>Load sample Catchlist encounter (dev)</button>}
           {!t && <div class="small muted">Meet a wild Pokémon on the game's Explore page and it shows up here by itself, or pick it above (or tap a row in Maps). MeowRPGAdvisor never acts in the game.</div>}
         </>
       )}
@@ -312,6 +318,22 @@ function headlineBalls(adv: BallAdvice): { main: BallOption | null; alt: BallOpt
   const close = owned.find((o) => o.chance >= main.chance - 0.1);
   if (close) return { main, alt: close, altLabel: close.chance >= main.chance ? 'Also' : 'Close' };
   return { main, alt: owned[0] ?? null, altLabel: 'Next' };
+}
+
+/** Required-ball line for a Pokémon with the Catchlist marker. */
+function CatchlistNote({ req, count }: { req: ReturnType<typeof catchlistBall>; count: number | undefined }) {
+  if (!req) return <div class="small c-y">🎯 Catchlist: required ball not known yet. Tap 🎯 Catchlist on the game's card, or open the Catchlist page once.</div>;
+  const days = req.at === undefined ? 0 : Math.floor((Date.now() - req.at) / 86400000);
+  return (
+    <div class="small c-y">
+      🎯 Catchlist: only a <b>{req.name}</b> catch counts
+      {!req.id ? ' (not in the wiki data, chance unknown)' : count === 0 ? ', none in your bag' : count === undefined ? ' (bag not read: open the Bag page)' : ''}.
+      {req.done && ' It was marked Caught when the list was read.'}
+      {req.at === undefined ? ' Read from the card.'
+        : req.at < catchlistWeekStart() ? ' List read before the Monday 00:00 UTC reset, so it may be last week’s: tap 🎯 on the card or open the Catchlist page again.'
+        : ` List read ${days ? `${days} day${days > 1 ? 's' : ''} ago` : 'today'}.`}
+    </div>
+  );
 }
 
 const STATUS_SHORT: Record<string, string> = { slp: 'SLP', frz: 'FRZ', par: 'PAR', brn: 'BRN', psn: 'PSN', tox: 'TOX' };
@@ -382,11 +404,16 @@ function EncounterDetail({ ds, t, myLevel, isLive }: { ds: Dataset; t: Target; m
     mapId: t.mapId, mapTheme: map?.theme, fishing: isFishing(t.method), night, turn: t.turn, throwsSoFar: t.throws, myLevel,
     registered: t.registered ?? ownedSpecies(box.value).has(t.species), moonStone: ds.wild!.moonStone.includes(t.species),
   }), [ds, t, s, map, night, myLevel, box.value]);
-  const rankOpts = { dexCount, charm: charm.value, owned, precious: t.shiny || s?.rarity === 'legendary' };
-  const advice = useMemo(() => rankBalls(ds, { ...ctx, status: t.status }, { ...rankOpts, hpFrac: t.hpPct / 100 }), [ds, ctx, t.status, t.hpPct, owned, charm.value]);
+  // On this week's Catchlist: only the ball the list requires counts, so it is the only one advised.
+  const req = t.catchlist ? catchlistBall(ds, catchlist.value, t.species, t.catchlistBall) : null;
+  const required = req ? req.id ?? '?' : undefined;
+  // Without a Bag read, the card's quick-catch row lists only a few balls: a required ball missing there is unknown, not 0.
+  const ownedKnown = required && !bag.value && !t.cardBalls?.some(([id]) => id === required) ? null : owned;
+  const rankOpts = { dexCount, charm: charm.value, owned: ownedKnown, precious: t.shiny || s?.rarity === 'legendary', required };
+  const advice = useMemo(() => rankBalls(ds, { ...ctx, status: t.status }, { ...rankOpts, hpFrac: t.hpPct / 100 }), [ds, ctx, t.status, t.hpPct, ownedKnown, charm.value, required]);
   const after = useMemo(() => afterPlan(plan, { hpPct: t.hpPct, status: t.status }), [plan, t.hpPct, t.status]);
   // The plan takes a couple of turns (and throws come after it): Quick Ball no longer applies.
-  const afterAdvice = useMemo(() => rankBalls(ds, { ...ctx, status: after.status, turn: t.turn + 2 }, { ...rankOpts, hpFrac: after.hpFrac }), [ds, ctx, after, owned, charm.value]);
+  const afterAdvice = useMemo(() => rankBalls(ds, { ...ctx, status: after.status, turn: t.turn + 2 }, { ...rankOpts, hpFrac: after.hpFrac }), [ds, ctx, after, ownedKnown, charm.value, required]);
   if (!s) return null;
   const { main, alt, altLabel } = headlineBalls(advice);
   const afterMain = afterAdvice.bestOwned ?? afterAdvice.best;
@@ -422,8 +449,9 @@ function EncounterDetail({ ds, t, myLevel, isLive }: { ds: Dataset; t: Target; m
         {main ? (
           <BallTable ds={ds} rows={[main, alt, afterMain && afterMain.id !== main.id && afterMain.id !== alt?.id ? afterMain : null]} altLabel={altLabel}
             after={catching && after.label && afterMain && afterMain.chance > main.chance + 0.005 ? afterAdvice : null} afterLabel={after.label} />
-        ) : <div class="small muted">No usable ball found.</div>}
+        ) : !req && <div class="small muted">No usable ball found.</div>}
         {main && <div class="small muted">{main.name}: {main.effect.why}</div>}
+        {t.catchlist && <CatchlistNote req={req} count={main?.count} />}
         <div class="row small enc-foot">
           <span class="grow muted enc-reason" title={decision.reasons.join(' ')}>{decision.reasons[0]}</span>
           <button class="link" onClick={() => setAdjust(!adjust)} aria-expanded={adjust}>{adjust ? 'Done' : 'Adjust'}</button>
