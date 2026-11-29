@@ -1,4 +1,5 @@
 import type { BoxMon, Dataset, ExploreMap, NpcTeamVariant, Species, WildEncounter } from '../shared/types';
+import type { CatchlistSnapshot } from '../shared/catchlist';
 import { bestAttackTypes, npcThreats } from './analysis';
 import { effectiveness } from './typeChart';
 
@@ -213,6 +214,9 @@ export function fightOrCatch(ds: Dataset, t: WildTarget, box: BoxMon[], wanted: 
 /** Species from the card name; forms may read "Deerling-Autumn" or "Autumn Deerling". */
 export function speciesByCardName(ds: Dataset, name: string) {
   const all = Object.values(ds.species);
+  // Exact name first: norm() drops ♂/♀, so "Nidoran♂" would otherwise find Nidoran♀.
+  const exact = all.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+  if (exact) return exact;
   const words = name.split(/\s+/);
   const cands = [name, words.length > 1 ? `${words.slice(1).join(' ')}-${words[0]}` : '', name.replace(/\s+/g, '-')].filter(Boolean).map(norm);
   for (const c of cands) {
@@ -220,6 +224,37 @@ export function speciesByCardName(ds: Dataset, name: string) {
     if (hit) return hit;
   }
   return undefined;
+}
+
+/** Start of the current Catchlist week: the marker's dialog says "Resets Monday at 00:00 UTC" (live 2026-11-29). */
+export function catchlistWeekStart(now = Date.now()): number {
+  const d = new Date(now);
+  const sinceMonday = (d.getUTCDay() + 6) % 7;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - sinceMonday);
+}
+
+export interface CatchlistBall {
+  /** Ball name as the Catchlist page shows it. */
+  name: string;
+  /** Item id in the wiki data; undefined when the name did not match an item. */
+  id?: string;
+  /** Marked "Caught" on the page when it was read. */
+  done: boolean;
+  /** When the Catchlist page was read; undefined when the ball came from the encounter card's dialog. */
+  at?: number;
+}
+
+const itemByName = (ds: Dataset, name: string) => Object.values(ds.items).find((i) => i.name.toLowerCase() === name.toLowerCase());
+
+/**
+ * The ball this week's Catchlist requires for a species: from the encounter card's dialog when it was read (`cardBall`),
+ * else from the stored Catchlist page (null = neither).
+ */
+export function catchlistBall(ds: Dataset, list: CatchlistSnapshot | null | undefined, speciesId: number, cardBall?: string): CatchlistBall | null {
+  const e = list?.entries.find((x) => speciesByCardName(ds, x.name)?.id === speciesId);
+  if (cardBall) return { name: cardBall, id: itemByName(ds, cardBall)?.id, done: !!e?.done && e.ball.toLowerCase() === cardBall.toLowerCase() };
+  if (!e || !list) return null;
+  return { name: e.ball, id: itemByName(ds, e.ball)?.id, done: e.done, at: list.at };
 }
 
 /** Explore map for the page title ("Grasslands 3" → Grasslands), preferring one where this species spawns. */

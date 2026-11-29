@@ -37,6 +37,16 @@ describe('wild encounter reader (Doduo intro, Grasslands 3)', () => {
     expect(readWild(load(html.replace(/<div class="encounter-announcement">[\s\S]*?<\/h2><\/div>/, '')))!.catchlist).toBeUndefined();
   });
 
+  it('reads the required ball from the Catchlist dialog while it is open (live, 2026-11-29)', () => {
+    const marked = readFileSync(resolve(__dirname, 'fixtures/explore/doduo-catchlist.reconstructed.html'), 'utf8');
+    const dialog = readFileSync(resolve(__dirname, 'fixtures/explore/catchlist-target-dialog.live.html'), 'utf8');
+    expect(readWild(load(marked + dialog))!.catchlistBall).toBe('Premier Ball');
+    expect(readWild(load(marked))!.catchlistBall).toBeUndefined();
+    // A dialog without the marker on the card (some other dialog left open) is ignored.
+    expect(readWild(load(html + dialog))!.catchlistBall).toBeUndefined();
+    expect(readWild(load(marked + dialog.replace('Weekly Catchlist Target', 'Battle settings')))!.catchlistBall).toBeUndefined();
+  });
+
   it('returns null without an encounter card', () => {
     expect(readWild(load('<div class="page-title">Grasslands 3</div>'))).toBeNull();
   });

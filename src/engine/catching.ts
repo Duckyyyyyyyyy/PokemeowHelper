@@ -212,6 +212,8 @@ export interface RankOptions {
   owned?: ReadonlyMap<string, number> | null;
   /** Worth a Master Ball (legendary, shiny…). */
   precious?: boolean;
+  /** Ball id this week's Catchlist requires: only that ball is ranked and advised, whatever its bonus or count. */
+  required?: string;
 }
 
 export function ballItems(ds: Dataset): Item[] {
@@ -227,6 +229,7 @@ export function rankBalls(ds: Dataset, ctx: BallContext, opts: RankOptions = {})
   const owned = opts.owned;
   const ranked: BallOption[] = [];
   for (const it of ballItems(ds)) {
+    if (opts.required && it.id !== opts.required) continue;
     const effect = ballEffect(it.id, ctx);
     if (!effect) continue;
     const rate = Math.min(255, Math.max(1, ctx.catchRate + (effect.rateDelta ?? 0)));
@@ -252,6 +255,11 @@ export function rankBalls(ds: Dataset, ctx: BallContext, opts: RankOptions = {})
     const top = cands[0].chance;
     return cands.filter((o) => o.chance >= top - 0.02).sort((a, b) => costOf(a.id) - costOf(b.id) || b.chance - a.chance)[0];
   };
+  if (opts.required) {
+    // A Catchlist catch counts only with its ball: advise it even with an unknown bonus (Heavy Ball) or none in the bag.
+    const req = ranked[0] ?? null;
+    return { best: req, bestOwned: req && (req.count ?? 0) > 0 ? req : null, ranked };
+  }
   const best = choose(ranked);
   const bestOwned = owned ? choose(ranked.filter((o) => (o.count ?? 0) > 0)) : null;
   return { best, bestOwned, ranked };

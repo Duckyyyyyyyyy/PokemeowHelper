@@ -3,7 +3,7 @@ import mini from './fixtures/wiki-mini.json';
 import raw from './fixtures/wiki-explore-raw.json';
 import type { BoxMon, Dataset } from '../src/shared/types';
 import { fromWild, itemExtras, mergeEncounters, wildSpeciesFields } from '../src/data/normalize';
-import { filterEncounters, findableSpecies, fightOrCatch, mapForCard, speciesByCardName, isFindable, wantedSpecies, whereToFind, wildHeldItems } from '../src/engine/explore';
+import { catchlistBall, catchlistWeekStart, filterEncounters, findableSpecies, fightOrCatch, mapForCard, speciesByCardName, isFindable, wantedSpecies, whereToFind, wildHeldItems } from '../src/engine/explore';
 import { BALL_RULES, ballItems, catchChance, criticalStrength, levelBonus, rankBalls, statusBonus, type BallContext } from '../src/engine/catching';
 import { afterPlan, planCatch, statusImmunity } from '../src/engine/catchPlan';
 import { boxToCalc, moveDamage, npcToCalc } from '../src/engine/damage';
@@ -161,6 +161,67 @@ describe('catch odds (wiki bonuses, mainline formula)', () => {
     const expected = crit * shake + (1 - crit) * Math.pow(shake, 4);
     expect(catchChance({ catchRate: 45, hpFrac: 1, level: 30, ballMul: 1, dexCount: 200 })).toBeCloseTo(expected, 10);
     expect(catchChance({ catchRate: 45, hpFrac: 1, level: 30, ballMul: 1, dexCount: 200 })).toBeGreaterThan(catchChance({ catchRate: 45, hpFrac: 1, level: 30, ballMul: 1 }));
+  });
+});
+
+describe('weekly Catchlist required ball', () => {
+  const list = (entries: [string, string, boolean?][]) => ({ v: 1 as const, at: 5, entries: entries.map(([name, ball, done]) => ({ name, ball, done: !!done })) });
+  const week = list([['Nidoran♂', 'Friend Ball'], ['Nidoran♀', 'Dusk Ball'], ['Doduo', 'Heavy Ball', true], ['Magnemite', 'Poké Ball'], ['Entei', 'Leaden Ball'], ['Haunter', 'Hisuian Heavy Ball'], ['Gastly', 'Jet Ball'], ['Pikachu', 'Made-up Ball']]);
+
+  it('reads card names exactly first, so Nidoran♂ is not Nidoran♀', () => {
+    expect(speciesByCardName(ds, 'Nidoran♂')!.name).toBe('Nidoran♂');
+    expect(speciesByCardName(ds, 'Nidoran♀')!.name).toBe('Nidoran♀');
+  });
+
+  it('finds the ball for the species and its item id', () => {
+    expect(catchlistBall(ds, week, sp('Nidoran♂'))).toEqual({ name: 'Friend Ball', id: 'friendball', done: false, at: 5 });
+    expect(catchlistBall(ds, week, sp('Nidoran♀'))!.id).toBe('duskball');
+    expect(catchlistBall(ds, week, sp('Magnemite'))!.id).toBe('pokeball');
+    expect(catchlistBall(ds, week, sp('Entei'))!.id).toBe('leadenball');
+    expect(catchlistBall(ds, week, sp('Haunter'))!.id).toBe('hisuianheavyball');
+    expect(catchlistBall(ds, week, sp('Gastly'))!.id).toBe('jetball');
+    expect(catchlistBall(ds, week, sp('Doduo'))).toMatchObject({ id: 'heavyball', done: true });
+    expect(catchlistBall(ds, week, sp('Pikachu'))).toEqual({ name: 'Made-up Ball', id: undefined, done: false, at: 5 });
+    expect(catchlistBall(ds, week, sp('Caterpie'))).toBeNull();
+    expect(catchlistBall(ds, null, sp('Doduo'))).toBeNull();
+  });
+
+  it('prefers the ball read from the card dialog over the stored list', () => {
+    expect(catchlistBall(ds, week, sp('Magnemite'), 'Premier Ball')).toEqual({ name: 'Premier Ball', id: 'premierball', done: false });
+    expect(catchlistBall(ds, null, sp('Caterpie'), 'Jet Ball')).toEqual({ name: 'Jet Ball', id: 'jetball', done: false });
+    expect(catchlistBall(ds, week, sp('Doduo'), 'Heavy Ball')!.done).toBe(true);
+    expect(catchlistBall(ds, week, sp('Doduo'), 'Poké Ball')!.done).toBe(false); // a new week's ball: last week's "Caught" does not apply
+  });
+
+  it('the week starts Monday 00:00 UTC (card dialog: "Resets Monday at 00:00 UTC")', () => {
+    expect(catchlistWeekStart(Date.UTC(2026, 10, 29, 15))).toBe(Date.UTC(2026, 10, 23)); // Sunday → the Monday before
+    expect(catchlistWeekStart(Date.UTC(2026, 10, 30, 0, 0, 1))).toBe(Date.UTC(2026, 10, 30)); // Monday just after the reset
+    expect(catchlistWeekStart(Date.UTC(2026, 11, 2, 23))).toBe(Date.UTC(2026, 10, 30)); // Wednesday
+  });
+
+  it('advises only the required ball, even when a better one is in the bag', () => {
+    const owned = new Map([['pokeball', 10], ['ultraball', 5], ['jetball', 2]]);
+    const adv = rankBalls(ds, ctx('Gastly', { turn: 3, throwsSoFar: 1 }), { owned, required: 'pokeball' });
+    expect(adv.ranked.map((b) => b.id)).toEqual(['pokeball']);
+    expect(adv.best!.id).toBe('pokeball');
+    expect(adv.bestOwned!.id).toBe('pokeball');
+  });
+
+  it('still advises it with an unknown bonus (Heavy Ball), none in the bag, or the bag not read', () => {
+    const heavy = rankBalls(ds, ctx('Doduo'), { owned: new Map([['ultraball', 5], ['heavyball', 1]]), required: 'heavyball' });
+    expect(heavy.best!.id).toBe('heavyball');
+    expect(heavy.bestOwned!.id).toBe('heavyball');
+    const none = rankBalls(ds, ctx('Doduo'), { owned: new Map([['ultraball', 5]]), required: 'jetball' });
+    expect(none.best).toMatchObject({ id: 'jetball', count: 0 });
+    expect(none.bestOwned).toBeNull();
+    const noBag = rankBalls(ds, ctx('Doduo'), { owned: null, required: 'jetball' });
+    expect(noBag.best).toMatchObject({ id: 'jetball', count: undefined });
+    expect(noBag.bestOwned).toBeNull();
+  });
+
+  it('advises nothing when the required ball is not in the data (never a different ball)', () => {
+    const adv = rankBalls(ds, ctx('Doduo'), { owned: new Map([['ultraball', 5]]), required: '?' });
+    expect(adv).toEqual({ best: null, bestOwned: null, ranked: [] });
   });
 });
 
