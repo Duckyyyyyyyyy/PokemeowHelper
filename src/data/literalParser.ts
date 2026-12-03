@@ -4,7 +4,7 @@ import { parse } from 'acorn';
  * Safely turns the game's wiki data module (`const e={...};export{e as default};`)
  * into a plain value WITHOUT executing it. Only literal syntax is accepted:
  * objects, arrays, strings/numbers/booleans/null, `!0`/`!1`, unary minus and
- * template strings without expressions. Anything else throws.
+ * template strings without expressions, and `JSON.parse(<plain string>)`. Anything else throws.
  */
 export function parseDataModule(source: string): unknown {
   const program = parse(source, { ecmaVersion: 'latest', sourceType: 'module' }) as any;
@@ -52,6 +52,19 @@ function evalLiteral(node: any): unknown {
     case 'TemplateLiteral':
       if (node.expressions.length) throw new Error('Template has expressions – not plain data');
       return node.quasis.map((q: any) => q.value.cooked).join('');
+    case 'CallExpression': {
+      // The wiki build ships its data as `JSON.parse(\`{…}\`)`. Only that exact call with one plain string
+      // argument is accepted; JSON.parse reads data and never runs code.
+      const c = node.callee;
+      const isJsonParse =
+        c.type === 'MemberExpression' && !c.computed && !c.optional && !node.optional &&
+        c.object.type === 'Identifier' && c.object.name === 'JSON' &&
+        c.property.type === 'Identifier' && c.property.name === 'parse';
+      if (!isJsonParse || node.arguments.length !== 1) throw new Error('Not plain data syntax: ' + node.type);
+      const text = evalLiteral(node.arguments[0]);
+      if (typeof text !== 'string') throw new Error('JSON.parse argument is not a string');
+      return JSON.parse(text);
+    }
     default:
       throw new Error('Not plain data syntax: ' + node.type);
   }

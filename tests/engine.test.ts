@@ -16,8 +16,16 @@ describe('literal parser', () => {
     const v = parseDataModule('const e={a:!0,b:!1,c:-1,d:`x`,e:[1,"s",null],"f-g":5e-4};export{e as default};');
     expect(v).toEqual({ a: true, b: false, c: -1, d: 'x', e: [1, 's', null], 'f-g': 0.0005 });
   });
+  it('reads data wrapped in JSON.parse(`…`) (wiki build since Dec 2026)', () => {
+    expect(parseDataModule('const e=JSON.parse(`{"a":1,"b":["x",null]}`);export{e as default};')).toEqual({ a: 1, b: ['x', null] });
+    expect(parseDataModule(`const e=JSON.parse('{"a":true}');`)).toEqual({ a: true });
+  });
   it('refuses code', () => {
     expect(() => parseDataModule('const e={a:alert(1)};')).toThrow();
+    expect(() => parseDataModule('const e=JSON.parse(x);')).toThrow();
+    expect(() => parseDataModule('const e=JSON.parse(`${x}`);')).toThrow();
+    expect(() => parseDataModule('const e=eval(`{}`);')).toThrow();
+    expect(() => parseDataModule('const e=JSON["parse"](`{}`);')).toThrow();
     expect(() => parseDataModule('const e={a:`${x}`};')).toThrow();
     expect(() => parseDataModule('const e={[k]:1};')).toThrow();
   });
