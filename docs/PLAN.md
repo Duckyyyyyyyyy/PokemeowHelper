@@ -1,6 +1,6 @@
 # MeowRPGAdvisor: Plan
 
-Current version: **0.18.0** · Details and history: `docs/archive/PLAN-v1.md` (Vietnamese; grep, don't read whole)
+Current version: **0.18.1** · Details and history: `docs/archive/PLAN-v1.md` (Vietnamese; grep, don't read whole)
 Legend: ✅ done · 🔶 code done, not checked in a real battle · ⏳ ongoing · ⬜ planned
 
 ## ⏳ Ongoing
@@ -90,3 +90,4 @@ Claude reads the page through Claude in Chrome and the user plays. Tick an item 
 | 0.17.0 | Train tab: EV role per Pokémon for the team and the box (board, Build card with speed, hits taken, Lean and goal scoring, Farm sessions with a shopping list), Speed order in Prep → Team, Battle Debrief, Best session now in Wild → Maps |
 | 0.17.1 | "All maps unlocked" switch (Wild → Best session now, Prep → Hunt): no map is treated as locked |
 | 0.18.0 | Weekly Catchlist: a Pokémon with the 🎯 tag gets only its required ball in Wild → Encounter (from the tag's popup or the Catchlist page, Monday 00:00 UTC reset); Nidoran♂ no longer read as Nidoran♀ |
+| 0.18.1 | Fix for "Not plain data syntax: CallExpression" on Sync: the wiki data file is now wrapped in `JSON.parse(…)` |
